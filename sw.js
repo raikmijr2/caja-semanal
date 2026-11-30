@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que abra sin conexión.
 // Cambia VERSION cada vez que subas cambios para que el móvil coja la nueva.
-const VERSION = 'caja-v2';
+const VERSION = 'caja-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -18,9 +18,10 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   // La página: primero la red (para tener la última versión), si no hay, la copia guardada.
+  // cache: 'no-cache' evita que el navegador use su copia de 10 minutos de GitHub Pages.
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
         .catch(() => caches.match('./index.html'))
     );
     return;
