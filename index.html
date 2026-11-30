@@ -1,5 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Caja Semanal</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Apunta lo que cobras cada semana y te dice cuánto puedes gastar hoy.">
+<meta name="theme-color" content="#EEF3F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D1412" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Caja Semanal">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
@@ -26,8 +40,10 @@
   color-scheme: dark; }
 
 * { box-sizing: border-box; }
-body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
-#app { max-width: 480px; margin: 0 auto; padding-block: 20px 110px;
+html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+#app { max-width: 480px; margin: 0 auto; padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: flex; flex-direction: column; gap: 14px; }
 h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; }
@@ -104,7 +120,10 @@ button.full { width: 100%; padding: 13px; }
 .toast[hidden] { display: none !important; }
 .skeleton { height: 140px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+input[type="file"] { display: none; }
 </style>
+</head>
+<body>
 
 <div id="app"><div class="skeleton">Cargando tus cuentas…</div></div>
 <nav class="tabs" id="tabs" aria-label="Secciones">
@@ -145,63 +164,56 @@ const S = {
   confirmDel: null, editIncome: false, cfgDraft: null
 };
 
-/* ---------- Guardado: base de datos privada del usuario, o este navegador si no hay ---------- */
+/* ---------- Guardado: en el propio móvil (localStorage) ---------- */
+const KEY = 'caja-semanal';
 const store = {
-  mode: null, col: null, queues: {},
-  async init() {
-    let db = null, user = null, id = null;
+  init() {
     try {
-      if (window.claude && window.claude.use) {
-        [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-        id = user ? await user.id() : null;
-      }
-    } catch (e) {}
-    if (db && id) {
-      this.mode = 'cloud';
-      this.col = db.collection('data/users/' + id);
-      const slow = 'Tus datos tardan en cargar. Comprueba la conexión.';
-      const timer = setTimeout(() => { if (S.status === 'loading') { S.note = slow; render(); } }, 10000);
-      this.col.onSnapshot(snap => {
-        if (!snap.metadata.fromCache) { clearTimeout(timer); if (S.note === slow) S.note = ''; }
-        const weeks = {}; let config = null;
-        snap.docs.forEach(d => {
-          if (!d.exists) return;
-          const v = d.data();
-          if (d.id === 'config') config = v; else if (d.id.startsWith('w-')) weeks[d.id.slice(2)] = v;
-        });
-        S.config = config; S.weeks = weeks;
-        if (!snap.metadata.fromCache || (S.status === 'loading' && snap.size)) S.status = 'ready';
-        render();
-      }, err => {
-        clearTimeout(timer);
-        S.note = 'No se han podido cargar tus datos. Vuelve a abrir la página en un rato.';
-        S.status = 'ready'; render();
-      });
-    } else {
-      this.mode = 'local';
-      try {
-        const raw = localStorage.getItem('caja-semanal');
-        if (raw) { const v = JSON.parse(raw); S.config = v.config || null; S.weeks = v.weeks || {}; }
-      } catch (e) {}
-      S.note = 'Entra con tu cuenta de Claude para guardar los datos y verlos en el móvil y el ordenador. Ahora mismo solo se guardan en este navegador.';
-      S.status = 'ready'; render();
+      const raw = localStorage.getItem(KEY);
+      if (raw) { const v = JSON.parse(raw); S.config = v.config || null; S.weeks = v.weeks || {}; }
+    } catch (e) {
+      S.note = 'Este navegador no deja guardar datos (¿modo incógnito?). Lo que apuntes se perderá al cerrar.';
     }
+    // Pide al navegador que no borre los datos aunque falte espacio.
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+    S.status = 'ready'; render();
+  },
+  write() {
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 1, config: S.config, weeks: S.weeks })); }
+    catch (e) { S.note = 'No se ha podido guardar el último cambio. Comprueba que no estás en modo incógnito.'; }
   },
   save(docId, data) {
     if (docId === 'config') S.config = data; else S.weeks[docId.slice(2)] = data;
-    render();
-    if (this.mode !== 'cloud') {
-      try { localStorage.setItem('caja-semanal', JSON.stringify({ config: S.config, weeks: S.weeks })); } catch (e) {}
-      return Promise.resolve();
-    }
-    const prev = this.queues[docId] || Promise.resolve();
-    const p = prev.then(() => this.col.doc(docId).set(clone(data))).catch(e => {
-      S.note = (e && e.code === 'quota_exceeded') ? 'No queda espacio para guardar más datos.' : 'No se ha guardado el último cambio. Inténtalo otra vez.';
-      render();
-    });
-    this.queues[docId] = p; return p;
+    this.write(); render();
   }
 };
+
+function exportBackup() {
+  const data = JSON.stringify({ app: 'caja-semanal', v: 1, exportado: new Date().toISOString(), config: S.config, weeks: S.weeks }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const name = `caja-semanal-${ymd(today0())}.json`;
+  const file = new File([blob], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Copia de Caja Semanal' }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function importBackup(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const v = JSON.parse(r.result);
+      if (!v || typeof v !== 'object' || !v.config || typeof v.weeks !== 'object') throw new Error('formato');
+      S.config = v.config; S.weeks = v.weeks || {}; S.cfgDraft = toDraft(S.config);
+      store.write(); render(); toast('Copia recuperada');
+    } catch (e) { S.cfgErr = 'Ese archivo no es una copia de Caja Semanal.'; render(); }
+  };
+  r.readAsText(file);
+}
 
 /* ---------- Cálculos de la semana ---------- */
 function fixedWeekly(cfg) {
@@ -413,6 +425,15 @@ function viewAjustes() {
     <button class="primary full" type="submit">${first ? 'Empezar' : 'Guardar ajustes'}</button>
   </form>`;
   if (!first && S.note) h += `<div class="note">${esc(S.note)}</div>`;
+  h += `<div class="card">
+    <h2>Copia de seguridad</h2>
+    <p class="muted small" style="margin:0">Tus datos se guardan solo en este móvil. Si borras el navegador o cambias de móvil, se pierden. Guarda una copia de vez en cuando (por ejemplo en Drive o mandándotela por correo).</p>
+    <div class="row">
+      <button type="button" data-act="exportBk">Guardar copia</button>
+      <button type="button" data-act="importBk">Recuperar copia</button>
+      <input type="file" id="bk-file" accept="application/json,.json">
+    </div>
+  </div>`;
   return h;
 }
 
@@ -467,7 +488,9 @@ const act = {
   useInc(b) { $('#inc').value = numStr(Number(b.dataset.v)); },
   affordUse() { S.draft.amount = S.afford; S.afford = ''; render(); const i = $('#exp-note'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } },
   addFixed() { S.cfgDraft.fixed.push({ id: rid(), name: '', amount: '', freq: 'month' }); render(); },
-  delFixed(b) { S.cfgDraft.fixed = S.cfgDraft.fixed.filter(f => f.id !== b.dataset.id); render(); }
+  delFixed(b) { S.cfgDraft.fixed = S.cfgDraft.fixed.filter(f => f.id !== b.dataset.id); render(); },
+  exportBk() { exportBackup(); },
+  importBk() { const f = $('#bk-file'); if (f) f.click(); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -487,6 +510,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.id === 'bk-file' && el.files && el.files[0]) { importBackup(el.files[0]); el.value = ''; return; }
   if (el.dataset.fixed) { const f = S.cfgDraft.fixed.find(x => x.id === el.dataset.fixed); if (f) { f[el.dataset.field] = el.value; const n = $('#fixed-note'); if (n) n.innerHTML = fixedNote(); } }
   if (el.dataset.bind === 'cfgDraft.payday') S.cfgDraft.payday = Number(el.value);
 });
@@ -528,4 +552,17 @@ document.addEventListener('submit', e => {
 
 render();
 store.init();
+
+// Al volver a la app otro día, recalcula el "hoy".
+let lastDay = ymd(today0());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ymd(today0()) !== lastDay) { lastDay = ymd(today0()); render(); }
+});
+
+// Funciona sin conexión una vez instalada.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 </script>
+</body>
+</html>

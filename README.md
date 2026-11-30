@@ -1,6 +1,6 @@
 # Caja Semanal
 
-App web para gestionar el dinero por semanas cuando no cobras siempre lo mismo.
+Web app para gestionar el dinero por semanas cuando no cobras siempre lo mismo.
 
 - Cada semana apuntas lo que has cobrado.
 - Se restan los gastos fijos (los mensuales se reparten por semanas) y el ahorro.
@@ -8,4 +8,22 @@ App web para gestionar el dinero por semanas cuando no cobras siempre lo mismo.
 - Botón **"¿Me lo puedo permitir?"** para saber cómo te deja la semana un gasto antes de hacerlo.
 - Historial semana a semana y gasto por categorías.
 
-Todo está en un solo archivo: [`caja-semanal.html`](caja-semanal.html). Está publicado como Artifact de Claude, que guarda los datos de cada usuario en privado. Si lo abres fuera de Claude, los datos se guardan solo en el navegador (`localStorage`).
+## Instalarla en el móvil
+
+Abre la web de GitHub Pages en el móvil y:
+
+- **iPhone (Safari):** botón compartir → *Añadir a pantalla de inicio*.
+- **Android (Chrome):** menú ⋮ → *Instalar aplicación* o *Añadir a pantalla de inicio*.
+
+Funciona sin conexión una vez instalada.
+
+## Dónde se guardan los datos
+
+Solo en el móvil (en el almacenamiento del navegador). No se suben a ningún sitio.
+En *Ajustes → Copia de seguridad* puedes guardar un archivo con tus datos y recuperarlo en otro móvil.
+
+## Archivos
+
+- `index.html`: toda la app.
+- `manifest.webmanifest` e `icons/`: nombre e icono al instalarla.
+- `sw.js`: hace que funcione sin conexión. Cambia `VERSION` cuando subas cambios para que el móvil coja la versión nueva.
