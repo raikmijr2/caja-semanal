@@ -1,0 +1,531 @@
+<title>Caja Semanal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: una sola columna estrecha tipo móvil; el número de "hoy" manda, todo lo demás va debajo; barra de pestañas fija abajo. */
+:root {
+  --bg: #EEF3F1; --surface: #FFFFFF; --ink: #13221D; --muted: #5A6D66; --line: #D8E2DE;
+  --accent: #0E6B57; --accent-ink: #FFFFFF; --accent-soft: #DCEEE8;
+  --ok: #1D7F47; --ok-bg: #E2F2E8; --warn: #9A6412; --warn-bg: #FAEFD9; --bad: #B4322A; --bad-bg: #FAE3E0;
+  --c-super: #2F8F6B; --c-cenas: #D0642C; --c-ocio: #7A5BC7; --c-transporte: #2C7BB8; --c-compras: #C2468A; --c-otros: #7D8A86;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --r: 14px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0D1412; --surface: #16211E; --ink: #E5EEEA; --muted: #92A49D; --line: #263430;
+  --accent: #43C19E; --accent-ink: #062219; --accent-soft: #173A31;
+  --ok: #55C886; --ok-bg: #133022; --warn: #E6AC4D; --warn-bg: #33270F; --bad: #F07465; --bad-bg: #3A1814;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0D1412; --surface: #16211E; --ink: #E5EEEA; --muted: #92A49D; --line: #263430;
+  --accent: #43C19E; --accent-ink: #062219; --accent-soft: #173A31;
+  --ok: #55C886; --ok-bg: #133022; --warn: #E6AC4D; --warn-bg: #33270F; --bad: #F07465; --bad-bg: #3A1814;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+#app { max-width: 480px; margin: 0 auto; padding-block: 20px 110px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 14px; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; }
+h1 { font-size: 1.15rem; font-weight: 700; }
+h2 { font-size: 1rem; font-weight: 700; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.note { background: var(--accent-soft); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: .85rem; }
+
+/* Hero */
+.hero { border-radius: var(--r); padding: 20px 18px; display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; }
+.hero.ok { background: var(--ok-bg); } .hero.warn { background: var(--warn-bg); } .hero.bad { background: var(--bad-bg); }
+.hero .big { font-family: var(--f-display); font-weight: 700; font-size: clamp(2.6rem, 13vw, 3.6rem); line-height: 1; letter-spacing: -.02em; }
+.hero.ok .big { color: var(--ok); } .hero.warn .big { color: var(--warn); } .hero.bad .big { color: var(--bad); }
+.bar { position: relative; height: 10px; background: var(--line); border-radius: 99px; overflow: visible; margin-top: 8px; }
+.bar > i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--ink); opacity: .8; }
+.bar > b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); border-radius: 2px; }
+.legend { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); gap: 8px; }
+
+.sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: .88rem; }
+.sum .tot { font-weight: 600; border-top: 1px solid var(--line); padding-top: 6px; }
+
+/* Forms */
+label { font-size: .82rem; color: var(--muted); font-weight: 500; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; min-width: 0; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.amount { position: relative; flex: 1; min-width: 0; }
+.amount input { font-family: var(--f-display); font-size: 1.5rem; font-weight: 700; padding-right: 34px; }
+.amount::after { content: "€"; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; }
+button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 10px 14px; font-weight: 600; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.ghost { background: transparent; border-color: transparent; color: var(--accent); padding: 6px 8px; }
+button.danger { color: var(--bad); }
+button.full { width: 100%; padding: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 99px; font-weight: 500; font-size: .86rem; background: var(--bg); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.err { color: var(--bad); font-size: .82rem; }
+
+.verdict { border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+.verdict.ok { background: var(--ok-bg); } .verdict.warn { background: var(--warn-bg); } .verdict.bad { background: var(--bad-bg); }
+.verdict strong { display: block; margin-bottom: 2px; }
+
+/* Lists */
+.list { display: flex; flex-direction: column; }
+.item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); min-width: 0; }
+.item:first-child { border-top: 0; }
+.item .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.day { font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding-top: 8px; }
+.wk { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.wk:first-child { border-top: 0; }
+.pill { font-size: .78rem; font-weight: 600; border-radius: 99px; padding: 3px 9px; justify-self: end; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.na { background: var(--bg); color: var(--muted); }
+.cbar { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; font-size: .85rem; }
+.cbar .track { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+.cbar .track i { display: block; height: 100%; border-radius: 99px; }
+.fixed { display: grid; grid-template-columns: 1fr 96px 92px auto; gap: 6px; align-items: center; }
+@media (max-width: 400px) { .fixed { grid-template-columns: 1fr 84px; } .fixed select { grid-column: 1; } .cbar { grid-template-columns: 90px 1fr auto; } }
+
+/* Tabs */
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
+  display: flex; justify-content: center; gap: 4px; z-index: 5;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.tabs button { flex: 1; max-width: 160px; border: 0; background: transparent; color: var(--muted); padding: 10px 6px; font-size: .88rem; }
+.tabs button[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg);
+  padding: 9px 16px; border-radius: 99px; font-size: .88rem; font-weight: 500; z-index: 6; transition: opacity .2s; }
+.toast[hidden] { display: none !important; }
+.skeleton { height: 140px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div id="app"><div class="skeleton">Cargando tus cuentas…</div></div>
+<nav class="tabs" id="tabs" aria-label="Secciones">
+  <button type="button" data-act="tab" data-v="semana" aria-current="page">Semana</button>
+  <button type="button" data-act="tab" data-v="historial">Historial</button>
+  <button type="button" data-act="tab" data-v="ajustes">Ajustes</button>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const money = n => fmt.format((Math.round(n * 100) / 100) || 0);
+const parseAmt = s => { const n = parseFloat(String(s ?? '').trim().replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+const numStr = n => (typeof n === 'number' && isFinite(n)) ? String(n).replace('.', ',') : '';
+const clone = o => JSON.parse(JSON.stringify(o));
+const sum = a => a.reduce((t, e) => t + (e.amount || 0), 0);
+const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const CATS = [
+  { k: 'super', n: 'Súper' }, { k: 'cenas', n: 'Cenas y bares' }, { k: 'ocio', n: 'Ocio' },
+  { k: 'transporte', n: 'Transporte' }, { k: 'compras', n: 'Compras' }, { k: 'otros', n: 'Otros' }
+];
+const catOf = k => CATS.find(c => c.k === k) || CATS[5];
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const today0 = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+const weekStart = (d, payday) => addDays(d, -((d.getDay() - payday + 7) % 7));
+const shortDate = d => `${d.getDate()} ${MESES[d.getMonth()]}`;
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+const S = {
+  status: 'loading', config: null, weeks: {}, view: 'semana', note: '',
+  afford: '', draft: { amount: '', cat: 'cenas', note: '' }, expErr: '', incErr: '', cfgErr: '',
+  confirmDel: null, editIncome: false, cfgDraft: null
+};
+
+/* ---------- Guardado: base de datos privada del usuario, o este navegador si no hay ---------- */
+const store = {
+  mode: null, col: null, queues: {},
+  async init() {
+    let db = null, user = null, id = null;
+    try {
+      if (window.claude && window.claude.use) {
+        [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+        id = user ? await user.id() : null;
+      }
+    } catch (e) {}
+    if (db && id) {
+      this.mode = 'cloud';
+      this.col = db.collection('data/users/' + id);
+      const slow = 'Tus datos tardan en cargar. Comprueba la conexión.';
+      const timer = setTimeout(() => { if (S.status === 'loading') { S.note = slow; render(); } }, 10000);
+      this.col.onSnapshot(snap => {
+        if (!snap.metadata.fromCache) { clearTimeout(timer); if (S.note === slow) S.note = ''; }
+        const weeks = {}; let config = null;
+        snap.docs.forEach(d => {
+          if (!d.exists) return;
+          const v = d.data();
+          if (d.id === 'config') config = v; else if (d.id.startsWith('w-')) weeks[d.id.slice(2)] = v;
+        });
+        S.config = config; S.weeks = weeks;
+        if (!snap.metadata.fromCache || (S.status === 'loading' && snap.size)) S.status = 'ready';
+        render();
+      }, err => {
+        clearTimeout(timer);
+        S.note = 'No se han podido cargar tus datos. Vuelve a abrir la página en un rato.';
+        S.status = 'ready'; render();
+      });
+    } else {
+      this.mode = 'local';
+      try {
+        const raw = localStorage.getItem('caja-semanal');
+        if (raw) { const v = JSON.parse(raw); S.config = v.config || null; S.weeks = v.weeks || {}; }
+      } catch (e) {}
+      S.note = 'Entra con tu cuenta de Claude para guardar los datos y verlos en el móvil y el ordenador. Ahora mismo solo se guardan en este navegador.';
+      S.status = 'ready'; render();
+    }
+  },
+  save(docId, data) {
+    if (docId === 'config') S.config = data; else S.weeks[docId.slice(2)] = data;
+    render();
+    if (this.mode !== 'cloud') {
+      try { localStorage.setItem('caja-semanal', JSON.stringify({ config: S.config, weeks: S.weeks })); } catch (e) {}
+      return Promise.resolve();
+    }
+    const prev = this.queues[docId] || Promise.resolve();
+    const p = prev.then(() => this.col.doc(docId).set(clone(data))).catch(e => {
+      S.note = (e && e.code === 'quota_exceeded') ? 'No queda espacio para guardar más datos.' : 'No se ha guardado el último cambio. Inténtalo otra vez.';
+      render();
+    });
+    this.queues[docId] = p; return p;
+  }
+};
+
+/* ---------- Cálculos de la semana ---------- */
+function fixedWeekly(cfg) {
+  return (cfg.fixed || []).reduce((a, f) => a + (f.freq === 'month' ? f.amount * 12 / 52 : f.amount), 0);
+}
+function calc() {
+  const c = S.config, t = today0();
+  const start = weekStart(t, c.payday), end = addDays(start, 6), key = ymd(start);
+  const w = S.weeks[key] || { income: null, expenses: [] };
+  const fixedW = fixedWeekly(c), saving = c.saving || 0;
+  const exps = w.expenses || [], tk = ymd(t);
+  const spent = sum(exps), spentToday = sum(exps.filter(e => e.date === tk)), spentBefore = spent - spentToday;
+  const dayIdx = Math.round((t - start) / 864e5), daysLeft = 7 - dayIdx;
+  const hasIncome = typeof w.income === 'number';
+  const free = hasIncome ? w.income - fixedW - saving : null;
+  const remaining = hasIncome ? free - spent : null;
+  const dailyStart = hasIncome ? (free - spentBefore) / daysLeft : null;
+  const leftToday = hasIncome ? dailyStart - spentToday : null;
+  const perDayAfter = hasIncome && daysLeft > 1 ? Math.max(remaining, 0) / (daysLeft - 1) : null;
+  let status = null;
+  if (hasIncome) {
+    if (remaining < 0) status = 'bad';
+    else if (leftToday <= 0 || leftToday < dailyStart * 0.35) status = 'warn';
+    else status = 'ok';
+  }
+  return { t, tk, start, end, key, w, exps, fixedW, saving, spent, spentToday, spentBefore, dayIdx, daysLeft, hasIncome, free, remaining, dailyStart, leftToday, perDayAfter, status };
+}
+function weekDoc(k) {
+  const w = clone(S.weeks[k.key] || { income: null, expenses: [] });
+  w.fixedW = Math.round(k.fixedW * 100) / 100; w.saving = k.saving;
+  w.expenses = w.expenses || [];
+  return w;
+}
+
+/* ---------- Vistas ---------- */
+function viewSemana() {
+  const k = calc(), c = S.config;
+  const range = `Semana del ${shortDate(k.start)} al ${shortDate(k.end)}`;
+  let h = `<div class="row between"><div><div class="eyebrow">${range}</div><h1>Día ${k.dayIdx + 1} de 7 · ${DIAS[k.t.getDay()]}</h1></div></div>`;
+  if (S.note) h += `<div class="note">${esc(S.note)}</div>`;
+
+  if (!k.hasIncome || S.editIncome) {
+    const prevKey = ymd(addDays(k.start, -7)), prev = S.weeks[prevKey];
+    const sugg = prev && typeof prev.income === 'number' ? prev.income : null;
+    h += `<form class="card" id="f-income">
+      <h2>${k.hasIncome ? 'Cambiar lo cobrado esta semana' : '¿Cuánto has cobrado esta semana?'}</h2>
+      <p class="muted small" style="margin:0">Pon lo que te ha entrado de verdad. Con eso se calcula lo que puedes gastar cada día hasta el próximo ${DIAS[c.payday]}.</p>
+      <div class="row"><div class="amount"><input id="inc" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${k.hasIncome ? esc(numStr(k.w.income)) : ''}" aria-label="Cobrado esta semana"></div>
+      <button class="primary" type="submit">Guardar</button></div>
+      ${sugg !== null ? `<button type="button" class="ghost" data-act="useInc" data-v="${sugg}" style="align-self:flex-start">Usar lo de la semana pasada: ${money(sugg)}</button>` : ''}
+      ${S.incErr ? `<div class="err">${esc(S.incErr)}</div>` : ''}
+      ${k.hasIncome ? `<button type="button" class="ghost" data-act="cancelInc" style="align-self:flex-start">Cancelar</button>` : ''}
+    </form>`;
+  }
+
+  if (k.hasIncome) {
+    let label, big, sub;
+    if (k.remaining < 0) {
+      label = 'Esta semana te has pasado';
+      big = money(-k.remaining);
+      sub = `Lo mejor es no gastar más hasta el ${DIAS[c.payday]}. Te faltan ${k.daysLeft - 1 === 0 ? 'horas' : (k.daysLeft - 1) + (k.daysLeft - 1 === 1 ? ' día' : ' días')}.`;
+    } else if (k.leftToday <= 0) {
+      label = 'Hoy te has pasado de lo del día';
+      big = money(-k.leftToday);
+      sub = k.daysLeft > 1 ? `Para la semana aún tienes ${money(k.remaining)}: ${money(k.perDayAfter)} al día a partir de mañana.` : `Es el último día de la semana. Te quedan ${money(k.remaining)}.`;
+    } else {
+      label = 'Hoy puedes gastar';
+      big = money(k.leftToday);
+      sub = k.daysLeft > 1 ? `Si hoy no gastas más, tendrás ${money(k.perDayAfter)} al día el resto de la semana.` : 'Es el último día antes de cobrar.';
+    }
+    const pctSpent = k.free > 0 ? Math.min(k.spent / k.free, 1) * 100 : 100;
+    const pctDay = (k.dayIdx + 1) / 7 * 100;
+    h += `<section class="hero ${k.status}" aria-live="polite">
+      <div class="eyebrow">${label}</div>
+      <div class="big num">${big}</div>
+      <div class="small">${sub}</div>
+      <div class="bar" role="img" aria-label="Gastado ${Math.round(pctSpent)}% del dinero libre; llevas ${Math.round(pctDay)}% de la semana"><i style="width:${pctSpent}%"></i><b style="left:calc(${pctDay}% - 1px)"></b></div>
+      <div class="legend"><span>Gastado ${money(k.spent)} de ${money(k.free)}</span><span>La raya: hasta hoy</span></div>
+    </section>`;
+
+    h += `<form class="card" id="f-afford">
+      <h2>¿Me lo puedo permitir?</h2>
+      <div class="row"><div class="amount"><input id="afford" inputmode="decimal" autocomplete="off" placeholder="Ej: 35" value="${esc(S.afford)}" data-bind="afford" aria-label="Cuánto quieres gastar"></div></div>
+      <div id="afford-out">${affordHtml(k)}</div>
+    </form>`;
+  }
+
+  h += `<form class="card" id="f-exp">
+    <h2>Apuntar un gasto</h2>
+    <div class="amount"><input id="exp-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(S.draft.amount)}" data-bind="draft.amount" aria-label="Importe"></div>
+    <div class="chips" role="group" aria-label="Categoría">${CATS.map(cat => `<button type="button" class="chip" data-act="cat" data-k="${cat.k}" aria-pressed="${S.draft.cat === cat.k}"><span class="dot" style="background:var(--c-${cat.k})"></span>${cat.n}</button>`).join('')}</div>
+    <input id="exp-note" autocomplete="off" placeholder="Nota (opcional): cena con Ana, gasolina…" value="${esc(S.draft.note)}" data-bind="draft.note" maxlength="80" aria-label="Nota">
+    ${S.expErr ? `<div class="err">${esc(S.expErr)}</div>` : ''}
+    <button class="primary full" type="submit">Apuntar gasto</button>
+  </form>`;
+
+  h += `<div class="card"><div class="row between"><h2>Gastos de esta semana</h2><span class="num muted">${money(k.spent)}</span></div>${expList(k.exps)}</div>`;
+
+  if (k.hasIncome) {
+    h += `<div class="card"><h2>Cómo sale tu semana</h2><div class="sum num">
+      <span>Cobrado</span><span>${money(k.w.income)}</span>
+      <span>Gastos fijos (parte de esta semana)</span><span>−${money(k.fixedW)}</span>
+      ${k.saving ? `<span>Ahorro</span><span>−${money(k.saving)}</span>` : ''}
+      <span class="tot">Dinero libre para la semana</span><span class="tot">${money(k.free)}</span>
+    </div>
+    <button type="button" class="ghost" data-act="editInc" style="align-self:flex-start">Cambiar lo cobrado</button></div>`;
+  }
+  return h;
+}
+
+function affordHtml(k) {
+  const x = parseAmt(S.afford);
+  if (!S.afford || isNaN(x) || x <= 0) return `<p class="muted small" style="margin:0">Antes de salir a cenar o comprar algo, pon cuánto te va a costar y te digo cómo te deja la semana.</p>`;
+  const after = k.remaining - x;
+  let cls, title, text;
+  if (x <= k.leftToday) {
+    cls = 'ok'; title = 'Sí, te cabe en lo de hoy.';
+    text = `Te quedarían ${money(k.leftToday - x)} para hoy y la semana sigue igual.`;
+  } else if (after >= 0) {
+    cls = 'warn'; title = 'Puedes, pero lo notarás los próximos días.';
+    text = k.daysLeft > 1
+      ? `El resto de la semana tendrías ${money(after / (k.daysLeft - 1))} al día, en vez de ${money(k.dailyStart)}.`
+      : `Te quedarían ${money(after)} hasta cobrar.`;
+  } else {
+    cls = 'bad'; title = 'No te llega.';
+    text = `Te pasarías ${money(-after)} esta semana. ¿Hay un plan más barato?`;
+  }
+  return `<div class="verdict ${cls}"><strong>${title}</strong>${text}</div>
+    <button type="button" class="ghost" data-act="affordUse" style="align-self:flex-start;margin-top:6px">Lo he gastado: apuntarlo</button>`;
+}
+
+function expList(exps) {
+  if (!exps.length) return `<p class="muted small" style="margin:0">Todavía no has apuntado nada esta semana. Apunta cada gasto en cuanto lo hagas: así el número de arriba siempre es real.</p>`;
+  const sorted = [...exps].sort((a, b) => b.ts - a.ts);
+  let out = '<div class="list">', lastDay = null;
+  for (const e of sorted) {
+    if (e.date !== lastDay) {
+      const d = fromYmd(e.date);
+      out += `<div class="day">${e.date === ymd(today0()) ? 'Hoy' : DIAS[d.getDay()] + ' ' + shortDate(d)}</div>`;
+      lastDay = e.date;
+    }
+    const cat = catOf(e.cat);
+    const confirm = S.confirmDel === e.id;
+    out += `<div class="item"><span class="dot" style="background:var(--c-${cat.k})"></span>
+      <div class="grow"><div>${esc(e.note || cat.n)}</div>${e.note ? `<div class="muted small">${cat.n}</div>` : ''}</div>
+      <span class="num">${money(e.amount)}</span>
+      <button type="button" class="ghost ${confirm ? 'danger' : ''}" data-act="delExp" data-id="${esc(e.id)}" aria-label="Borrar gasto">${confirm ? '¿Borrar?' : '×'}</button></div>`;
+  }
+  return out + '</div>';
+}
+
+function viewHistorial() {
+  const keys = Object.keys(S.weeks).sort().reverse();
+  let h = `<h1>Historial</h1>`;
+  if (!keys.length) return h + `<div class="card"><p class="muted" style="margin:0">Aquí verás cada semana: lo que cobraste, lo que gastaste y si te sobró o te pasaste. Aparece en cuanto apuntes tu primera semana.</p></div>`;
+  h += `<div class="card"><h2>Semana a semana</h2><div class="list">`;
+  for (const key of keys) {
+    const w = S.weeks[key], start = fromYmd(key), spent = sum(w.expenses || []);
+    const has = typeof w.income === 'number';
+    const free = has ? w.income - (w.fixedW || 0) - (w.saving || 0) : null;
+    const res = has ? free - spent : null;
+    h += `<div class="wk num"><strong>${shortDate(start)} – ${shortDate(addDays(start, 6))}</strong>
+      ${has ? `<span class="pill ${res >= 0 ? 'ok' : 'bad'}">${res >= 0 ? 'Sobró ' + money(res) : 'Te pasaste ' + money(-res)}</span>` : `<span class="pill na">Sin cobro apuntado</span>`}
+      <span class="muted small">${has ? 'Cobrado ' + money(w.income) + ' · ' : ''}Gastado ${money(spent)}</span><span></span></div>`;
+  }
+  h += `</div></div>`;
+
+  const recent = keys.slice(0, 4), totals = {};
+  recent.forEach(k => (S.weeks[k].expenses || []).forEach(e => { totals[e.cat] = (totals[e.cat] || 0) + e.amount; }));
+  const rows = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  if (rows.length) {
+    const max = rows[0][1];
+    h += `<div class="card"><h2>En qué se te va el dinero</h2><p class="muted small" style="margin:0">Últimas ${recent.length} ${recent.length === 1 ? 'semana' : 'semanas'}</p>
+      ${rows.map(([k, v]) => { const cat = catOf(k); return `<div class="cbar num"><span>${cat.n}</span><span class="track"><i style="width:${v / max * 100}%;background:var(--c-${cat.k})"></i></span><span>${money(v)}</span></div>`; }).join('')}
+    </div>`;
+  }
+  return h;
+}
+
+function viewAjustes() {
+  const d = S.cfgDraft, first = !S.config;
+  let h = first
+    ? `<h1>Vamos a preparar tu semana</h1><p class="muted" style="margin:0">Solo hace falta una vez. Luego, cada vez que cobres, apuntas cuánto y la app te dice cuánto puedes gastar al día.</p>`
+    : `<h1>Ajustes</h1>`;
+  if (S.note && first) h += `<div class="note">${esc(S.note)}</div>`;
+  h += `<form class="card" id="f-cfg">
+    <label>¿Qué día cobras?
+      <select id="payday" data-bind="cfgDraft.payday">${[1,2,3,4,5,6,0].map(i => `<option value="${i}" ${String(d.payday) === String(i) ? 'selected' : ''}>${DIAS[i][0].toUpperCase() + DIAS[i].slice(1)}</option>`).join('')}</select>
+    </label>
+    <p class="muted small" style="margin:-4px 0 0">Tu semana va de ese día hasta la víspera del siguiente cobro.${first ? '' : ' Si lo cambias, empieza una semana nueva.'}</p>
+
+    <div><h2>Gastos fijos</h2><p class="muted small" style="margin:4px 0 0">Lo que pagas sí o sí: alquiler, móvil, abono de transporte, suscripciones… Los mensuales se reparten entre las semanas del mes.</p></div>
+    <div class="list" style="gap:8px">
+      ${d.fixed.map(f => `<div class="fixed">
+        <input data-fixed="${esc(f.id)}" data-field="name" placeholder="Ej: alquiler" value="${esc(f.name)}" aria-label="Nombre del gasto fijo" maxlength="40">
+        <div class="amount"><input data-fixed="${esc(f.id)}" data-field="amount" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Importe" style="font-size:1rem"></div>
+        <select data-fixed="${esc(f.id)}" data-field="freq" aria-label="Cada cuánto"><option value="month" ${f.freq === 'month' ? 'selected' : ''}>al mes</option><option value="week" ${f.freq === 'week' ? 'selected' : ''}>a la semana</option></select>
+        <button type="button" class="ghost danger" data-act="delFixed" data-id="${esc(f.id)}" aria-label="Quitar">×</button>
+      </div>`).join('')}
+    </div>
+    <button type="button" data-act="addFixed" style="align-self:flex-start">+ Añadir gasto fijo</button>
+    <div id="fixed-note" class="muted small">${fixedNote()}</div>
+
+    <label>Ahorro cada semana (opcional)
+      <div class="amount"><input id="saving" inputmode="decimal" placeholder="0" value="${esc(d.saving)}" data-bind="cfgDraft.saving" style="font-size:1rem"></div>
+    </label>
+    <p class="muted small" style="margin:-4px 0 0">Aunque sean 5 o 10 €. Se aparta antes de calcular lo que puedes gastar, así no te lo gastas sin darte cuenta.</p>
+    ${S.cfgErr ? `<div class="err">${esc(S.cfgErr)}</div>` : ''}
+    <button class="primary full" type="submit">${first ? 'Empezar' : 'Guardar ajustes'}</button>
+  </form>`;
+  if (!first && S.note) h += `<div class="note">${esc(S.note)}</div>`;
+  return h;
+}
+
+function draftFixed() {
+  return S.cfgDraft.fixed.map(f => ({ name: f.name.trim(), amount: parseAmt(f.amount), freq: f.freq }));
+}
+function fixedNote() {
+  const list = draftFixed().filter(f => f.amount > 0);
+  const monthly = list.filter(f => f.freq === 'month');
+  const weekly = fixedWeekly({ fixed: list });
+  if (!list.length) return '';
+  let t = `En total, tus fijos son ${money(weekly)} a la semana.`;
+  if (monthly.length) t += ` De eso, ${money(monthly.reduce((a, f) => a + f.amount, 0) * 12 / 52)} es para los pagos mensuales: guárdalo cada semana para cuando toque pagarlos.`;
+  return esc(t);
+}
+
+function render() {
+  const app = $('#app');
+  const active = document.activeElement && document.activeElement.id;
+  if (S.status === 'loading') { app.innerHTML = `<div class="skeleton">Cargando tus cuentas…</div>${S.note ? `<div class="note">${esc(S.note)}</div>` : ''}`; return; }
+  if (!S.config) {
+    if (!S.cfgDraft) S.cfgDraft = { payday: 1, saving: '', fixed: [{ id: rid(), name: '', amount: '', freq: 'month' }, { id: rid(), name: '', amount: '', freq: 'month' }] };
+    S.view = 'ajustes';
+  } else if (S.view === 'ajustes' && !S.cfgDraft) {
+    S.cfgDraft = toDraft(S.config);
+  }
+  $('#tabs').hidden = !S.config;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === S.view ? 'page' : 'false'));
+  app.innerHTML = S.view === 'historial' ? viewHistorial() : S.view === 'ajustes' ? viewAjustes() : viewSemana();
+  if (active) { const el = document.getElementById(active); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'select-one') { const l = el.value.length; try { el.setSelectionRange(l, l); } catch (e) {} } } }
+}
+function toDraft(c) {
+  return { payday: c.payday, saving: numStr(c.saving || 0) === '0' ? '' : numStr(c.saving), fixed: (c.fixed || []).map(f => ({ id: f.id || rid(), name: f.name, amount: numStr(f.amount), freq: f.freq })) };
+}
+
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 1800); }
+
+/* ---------- Acciones ---------- */
+const act = {
+  tab(b) { S.view = b.dataset.v; S.cfgDraft = S.view === 'ajustes' ? toDraft(S.config) : null; S.cfgErr = ''; S.confirmDel = null; render(); window.scrollTo(0, 0); },
+  cat(b) { S.draft.cat = b.dataset.k; document.querySelectorAll('[data-act="cat"]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === S.draft.cat)); },
+  delExp(b) {
+    const id = b.dataset.id;
+    if (S.confirmDel !== id) { S.confirmDel = id; render(); return; }
+    const k = calc(), w = weekDoc(k);
+    w.expenses = w.expenses.filter(e => e.id !== id);
+    S.confirmDel = null; store.save('w-' + k.key, w); toast('Gasto borrado');
+  },
+  editInc() { S.editIncome = true; render(); const i = $('#inc'); if (i) i.focus(); },
+  cancelInc() { S.editIncome = false; S.incErr = ''; render(); },
+  useInc(b) { $('#inc').value = numStr(Number(b.dataset.v)); },
+  affordUse() { S.draft.amount = S.afford; S.afford = ''; render(); const i = $('#exp-note'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } },
+  addFixed() { S.cfgDraft.fixed.push({ id: rid(), name: '', amount: '', freq: 'month' }); render(); },
+  delFixed(b) { S.cfgDraft.fixed = S.cfgDraft.fixed.filter(f => f.id !== b.dataset.id); render(); }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (S.confirmDel && b.dataset.act !== 'delExp') S.confirmDel = null;
+  act[b.dataset.act] && act[b.dataset.act](b, e);
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.bind) {
+    const [a, b] = el.dataset.bind.split('.');
+    if (b) S[a][b] = el.value; else S[a] = el.value;
+    if (a === 'afford') { const o = $('#afford-out'); if (o) o.innerHTML = affordHtml(calc()); }
+  } else if (el.dataset.fixed) {
+    const f = S.cfgDraft.fixed.find(x => x.id === el.dataset.fixed);
+    if (f) { f[el.dataset.field] = el.value; const n = $('#fixed-note'); if (n) n.innerHTML = fixedNote(); }
+  }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.fixed) { const f = S.cfgDraft.fixed.find(x => x.id === el.dataset.fixed); if (f) { f[el.dataset.field] = el.value; const n = $('#fixed-note'); if (n) n.innerHTML = fixedNote(); } }
+  if (el.dataset.bind === 'cfgDraft.payday') S.cfgDraft.payday = Number(el.value);
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const id = e.target.id;
+  if (id === 'f-income') {
+    const v = parseAmt($('#inc').value);
+    if (isNaN(v) || v < 0) { S.incErr = 'Escribe una cantidad, por ejemplo 230 o 230,50.'; render(); return; }
+    const k = calc(), w = weekDoc(k); w.income = v;
+    S.incErr = ''; S.editIncome = false; store.save('w-' + k.key, w); toast('Semana lista');
+  } else if (id === 'f-exp') {
+    const v = parseAmt(S.draft.amount);
+    if (isNaN(v) || v <= 0) { S.expErr = 'Escribe cuánto has gastado, por ejemplo 12,50.'; render(); $('#exp-amount').focus(); return; }
+    const k = calc(), w = weekDoc(k);
+    w.expenses.push({ id: rid(), amount: v, cat: S.draft.cat, note: S.draft.note.trim().slice(0, 80), date: k.tk, ts: Date.now() });
+    S.draft = { amount: '', cat: S.draft.cat, note: '' }; S.expErr = '';
+    document.activeElement && document.activeElement.blur();
+    store.save('w-' + k.key, w); toast('Apuntado: ' + money(v));
+  } else if (id === 'f-cfg') {
+    const fixed = [];
+    for (const f of S.cfgDraft.fixed) {
+      const name = f.name.trim(), amt = parseAmt(f.amount);
+      if (!name && (f.amount === '' || amt === 0)) continue;
+      if (isNaN(amt) || amt < 0) { S.cfgErr = `Revisa el importe de "${name || 'un gasto fijo'}".`; render(); return; }
+      fixed.push({ id: f.id, name: name || 'Gasto fijo', amount: amt, freq: f.freq === 'week' ? 'week' : 'month' });
+    }
+    const saving = S.cfgDraft.saving === '' ? 0 : parseAmt(S.cfgDraft.saving);
+    if (isNaN(saving) || saving < 0) { S.cfgErr = 'Revisa la cantidad de ahorro.'; render(); return; }
+    const first = !S.config, payday = Number($('#payday').value);
+    S.cfgErr = ''; S.cfgDraft = null; S.view = 'semana';
+    store.save('config', { payday, fixed, saving });
+    toast(first ? 'Listo. Ahora apunta lo que has cobrado.' : 'Ajustes guardados');
+    window.scrollTo(0, 0);
+  } else if (id === 'f-afford') {
+    const i = $('#afford'); i && i.blur();
+  }
+});
+
+render();
+store.init();
+</script>
