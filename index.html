@@ -106,7 +106,7 @@ button.full { width: 100%; padding: 13px; }
 .cbar { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; font-size: .85rem; }
 .cbar .track { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; }
 .cbar .track i { display: block; height: 100%; border-radius: 99px; }
-.fixed { display: grid; grid-template-columns: 1fr 96px 92px auto; gap: 6px; align-items: center; }
+.fixed { display: grid; grid-template-columns: minmax(0, 1fr) 90px 128px auto; gap: 6px; align-items: center; }
 @media (max-width: 400px) { .fixed { grid-template-columns: 1fr 84px; } .fixed select { grid-column: 1; } .cbar { grid-template-columns: 90px 1fr auto; } }
 
 /* Tabs */
@@ -216,8 +216,16 @@ function importBackup(file) {
 }
 
 /* ---------- Cálculos de la semana ---------- */
+// Cuántas veces al año se paga cada tipo de gasto fijo.
+const FREQS = [
+  { k: 'week', n: 'a la semana', perYear: 52 },
+  { k: 'month', n: 'al mes', perYear: 12 },
+  { k: 'quarter', n: 'cada 3 meses', perYear: 4 }
+];
+const freqOf = k => FREQS.find(f => f.k === k) || FREQS[1];
+const perWeek = f => f.amount * freqOf(f.freq).perYear / 52;
 function fixedWeekly(cfg) {
-  return (cfg.fixed || []).reduce((a, f) => a + (f.freq === 'month' ? f.amount * 12 / 52 : f.amount), 0);
+  return (cfg.fixed || []).reduce((a, f) => a + perWeek(f), 0);
 }
 function calc() {
   const c = S.config, t = today0();
@@ -410,7 +418,7 @@ function viewAjustes() {
       ${d.fixed.map(f => `<div class="fixed">
         <input data-fixed="${esc(f.id)}" data-field="name" placeholder="Ej: alquiler" value="${esc(f.name)}" aria-label="Nombre del gasto fijo" maxlength="40">
         <div class="amount"><input data-fixed="${esc(f.id)}" data-field="amount" inputmode="decimal" placeholder="0" value="${esc(f.amount)}" aria-label="Importe" style="font-size:1rem"></div>
-        <select data-fixed="${esc(f.id)}" data-field="freq" aria-label="Cada cuánto"><option value="month" ${f.freq === 'month' ? 'selected' : ''}>al mes</option><option value="week" ${f.freq === 'week' ? 'selected' : ''}>a la semana</option></select>
+        <select data-fixed="${esc(f.id)}" data-field="freq" aria-label="Cada cuánto">${FREQS.map(q => `<option value="${q.k}" ${freqOf(f.freq).k === q.k ? 'selected' : ''}>${q.n}</option>`).join('')}</select>
         <button type="button" class="ghost danger" data-act="delFixed" data-id="${esc(f.id)}" aria-label="Quitar">×</button>
       </div>`).join('')}
     </div>
@@ -442,11 +450,16 @@ function draftFixed() {
 }
 function fixedNote() {
   const list = draftFixed().filter(f => f.amount > 0);
-  const monthly = list.filter(f => f.freq === 'month');
+  const spread = list.filter(f => f.freq !== 'week');
   const weekly = fixedWeekly({ fixed: list });
   if (!list.length) return '';
   let t = `En total, tus fijos son ${money(weekly)} a la semana.`;
-  if (monthly.length) t += ` De eso, ${money(monthly.reduce((a, f) => a + f.amount, 0) * 12 / 52)} es para los pagos mensuales: guárdalo cada semana para cuando toque pagarlos.`;
+  if (spread.length) {
+    const s = spread.reduce((a, f) => a + perWeek(f), 0);
+    t += spread.length === list.length
+      ? ' Guárdalos cada semana para tenerlos cuando toque pagar.'
+      : ` De eso, guarda ${money(s)} cada semana para los pagos mensuales o de cada 3 meses.`;
+  }
   return esc(t);
 }
 
@@ -536,7 +549,7 @@ document.addEventListener('submit', e => {
       const name = f.name.trim(), amt = parseAmt(f.amount);
       if (!name && (f.amount === '' || amt === 0)) continue;
       if (isNaN(amt) || amt < 0) { S.cfgErr = `Revisa el importe de "${name || 'un gasto fijo'}".`; render(); return; }
-      fixed.push({ id: f.id, name: name || 'Gasto fijo', amount: amt, freq: f.freq === 'week' ? 'week' : 'month' });
+      fixed.push({ id: f.id, name: name || 'Gasto fijo', amount: amt, freq: freqOf(f.freq).k });
     }
     const saving = S.cfgDraft.saving === '' ? 0 : parseAmt(S.cfgDraft.saving);
     if (isNaN(saving) || saving < 0) { S.cfgErr = 'Revisa la cantidad de ahorro.'; render(); return; }

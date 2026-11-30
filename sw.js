@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que abra sin conexión.
 // Cambia VERSION cada vez que subas cambios para que el móvil coja la nueva.
-const VERSION = 'caja-v1';
+const VERSION = 'caja-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
