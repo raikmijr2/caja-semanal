@@ -121,6 +121,8 @@ button.full { width: 100%; padding: 13px; }
 .skeleton { height: 140px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 input[type="file"] { display: none; }
+.gbar { height: 10px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+.gbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 </style>
 </head>
 <body>
@@ -224,6 +226,36 @@ const FREQS = [
 ];
 const freqOf = k => FREQS.find(f => f.k === k) || FREQS[1];
 const perWeek = f => f.amount * freqOf(f.freq).perYear / 52;
+/* ---------- Ahorro del mes ---------- */
+// Cada semana cuenta en el mes en que empieza.
+// Ahorrado en una semana = lo apartado + lo que sobró del dinero libre (si te pasaste, resta).
+// Lo que sobra solo cuenta cuando la semana ha terminado; mientras tanto solo cuenta lo apartado.
+const MESES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const monthName = mk => MESES_L[Number(mk.slice(5, 7)) - 1];
+function weekSaved(key, w, t) {
+  if (typeof w.income !== 'number') return null;
+  const ended = addDays(fromYmd(key), 6) < t;
+  const sv = w.saving || 0;
+  const leftover = w.income - (w.fixedW || 0) - sv - sum(w.expenses || []);
+  return ended ? sv + leftover : sv + Math.min(0, leftover);
+}
+function monthStats(mk) {
+  const t = today0();
+  let saved = 0, weeks = 0, open = false;
+  for (const [k, w] of Object.entries(S.weeks)) {
+    if (k.slice(0, 7) !== mk) continue;
+    const s = weekSaved(k, w, t);
+    if (s === null) continue;
+    saved += s; weeks++;
+    if (addDays(fromYmd(k), 6) >= t) open = true;
+  }
+  return { saved, weeks, open };
+}
+function goalPill(saved, goal) {
+  if (!goal) return '';
+  return saved >= goal ? `<span class="pill ok">Objetivo conseguido</span>` : `<span class="pill bad">Faltaron ${money(goal - saved)}</span>`;
+}
 function fixedWeekly(cfg) {
   return (cfg.fixed || []).reduce((a, f) => a + perWeek(f), 0);
 }
@@ -262,6 +294,7 @@ function viewSemana() {
   const range = `Semana del ${shortDate(k.start)} al ${shortDate(k.end)}`;
   let h = `<div class="row between"><div><div class="eyebrow">${range}</div><h1>Día ${k.dayIdx + 1} de 7 · ${DIAS[k.t.getDay()]}</h1></div></div>`;
   if (S.note) h += `<div class="note">${esc(S.note)}</div>`;
+  h += monthSummaryHtml(k);
 
   if (!k.hasIncome || S.editIncome) {
     const prevKey = ymd(addDays(k.start, -7)), prev = S.weeks[prevKey];
@@ -309,6 +342,8 @@ function viewSemana() {
     </form>`;
   }
 
+  h += monthGoalHtml(k);
+
   h += `<form class="card" id="f-exp">
     <h2>Apuntar un gasto</h2>
     <div class="amount"><input id="exp-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(S.draft.amount)}" data-bind="draft.amount" aria-label="Importe"></div>
@@ -330,6 +365,49 @@ function viewSemana() {
     <button type="button" class="ghost" data-act="editInc" style="align-self:flex-start">Cambiar lo cobrado</button></div>`;
   }
   return h;
+}
+
+// Resumen del mes pasado: sale cuando todas sus semanas han terminado, hasta que lo cierras.
+function monthSummaryHtml(k) {
+  const prev = monthKey(new Date(k.t.getFullYear(), k.t.getMonth() - 1, 1));
+  if (S.config.resumenVisto === prev) return '';
+  const st = monthStats(prev);
+  if (!st.weeks || st.open) return '';
+  const goal = S.config.goal || 0;
+  let msg;
+  if (!goal) msg = st.saved > 0 ? `Has ahorrado ${money(st.saved)}.` : `Este mes no has conseguido ahorrar (${money(st.saved)}).`;
+  else if (st.saved >= goal) msg = `Has ahorrado ${money(st.saved)} y tu objetivo era ${money(goal)}. Lo has conseguido.`;
+  else msg = `Has ahorrado ${money(st.saved)} de los ${money(goal)} que te propusiste. Te faltaron ${money(goal - st.saved)}.`;
+  const cls = !goal ? (st.saved > 0 ? 'ok' : 'bad') : (st.saved >= goal ? 'ok' : 'warn');
+  return `<section class="hero ${cls}">
+    <div class="eyebrow">Resumen de ${monthName(prev)}</div>
+    <div class="big num" style="font-size:2.4rem">${money(st.saved)}</div>
+    <div class="small">${msg}</div>
+    <button type="button" data-act="verResumen" data-m="${prev}" style="align-self:flex-start;margin-top:6px">Vale</button>
+  </section>`;
+}
+
+function monthGoalHtml(k) {
+  const mk = monthKey(k.t), st = monthStats(mk), goal = S.config.goal || 0;
+  const lastDay = new Date(k.t.getFullYear(), k.t.getMonth() + 1, 0).getDate();
+  const daysLeft = lastDay - k.t.getDate();
+  const when = daysLeft === 0 ? 'Hoy acaba el mes.' : `Quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'} de mes.`;
+  if (!goal) {
+    return `<div class="card"><div class="row between"><h2>Ahorro de ${monthName(mk)}</h2><span class="num">${money(st.saved)}</span></div>
+      <p class="muted small" style="margin:0">Ponte un objetivo de ahorro para el mes y te digo cómo vas y, al acabar el mes, si lo has conseguido.</p>
+      <button type="button" class="ghost" data-act="irObjetivo" style="align-self:flex-start">Poner objetivo</button></div>`;
+  }
+  const pct = Math.max(0, Math.min(st.saved / goal, 1)) * 100;
+  const done = st.saved >= goal;
+  const text = done
+    ? `Objetivo conseguido. ${when}`
+    : `Te faltan ${money(goal - st.saved)}. Lo que te sobre cada semana se suma cuando acaba la semana. ${when}`;
+  return `<div class="card">
+    <div class="row between"><h2>Objetivo de ${monthName(mk)}</h2>${done ? '<span class="pill ok">Conseguido</span>' : ''}</div>
+    <div class="num"><span style="font-family:var(--f-display);font-size:1.6rem;font-weight:700">${money(st.saved)}</span> <span class="muted">de ${money(goal)}</span></div>
+    <div class="gbar" role="img" aria-label="Llevas el ${Math.round(pct)}% del objetivo"><i style="width:${pct}%"></i></div>
+    <p class="muted small" style="margin:0">${text}</p>
+  </div>`;
 }
 
 function affordHtml(k) {
@@ -385,7 +463,20 @@ function viewHistorial() {
     const res = has ? free - spent : null;
     h += `<div class="wk num"><strong>${shortDate(start)} – ${shortDate(addDays(start, 6))}</strong>
       ${has ? `<span class="pill ${res >= 0 ? 'ok' : 'bad'}">${res >= 0 ? 'Sobró ' + money(res) : 'Te pasaste ' + money(-res)}</span>` : `<span class="pill na">Sin cobro apuntado</span>`}
-      <span class="muted small">${has ? 'Cobrado ' + money(w.income) + ' · ' : ''}Gastado ${money(spent)}</span><span></span></div>`;
+      <span class="muted small">${has ? 'Cobrado ' + money(w.income) + ' · ' : ''}Gastado ${money(spent)}${has ? ' · Ahorrado ' + money(weekSaved(key, w, today0())) : ''}</span><span></span></div>`;
+  }
+  h += `</div></div>`;
+
+  const months = [...new Set(keys.map(k => k.slice(0, 7)))];
+  const goal = (S.config && S.config.goal) || 0;
+  h += `<div class="card"><h2>Ahorro por meses</h2>${goal ? `<p class="muted small" style="margin:0">Objetivo: ${money(goal)} al mes</p>` : ''}<div class="list">`;
+  for (const mk of months) {
+    const st = monthStats(mk);
+    if (!st.weeks) continue;
+    const name = monthName(mk);
+    h += `<div class="wk num"><strong>${name[0].toUpperCase() + name.slice(1)} ${mk.slice(0, 4)}</strong>
+      ${st.open ? '<span class="pill na">En curso</span>' : goalPill(st.saved, goal)}
+      <span class="muted small">Ahorrado ${money(st.saved)}</span><span></span></div>`;
   }
   h += `</div></div>`;
 
@@ -429,6 +520,11 @@ function viewAjustes() {
       <div class="amount"><input id="saving" inputmode="decimal" placeholder="0" value="${esc(d.saving)}" data-bind="cfgDraft.saving" style="font-size:1rem"></div>
     </label>
     <p class="muted small" style="margin:-4px 0 0">Aunque sean 5 o 10 €. Se aparta antes de calcular lo que puedes gastar, así no te lo gastas sin darte cuenta.</p>
+
+    <label>Objetivo de ahorro al mes (opcional)
+      <div class="amount"><input id="goal" inputmode="decimal" placeholder="Ej: 100" value="${esc(d.goal)}" data-bind="cfgDraft.goal" style="font-size:1rem"></div>
+    </label>
+    <p class="muted small" style="margin:-4px 0 0">Cuenta lo que apartas cada semana más lo que te sobra al acabar la semana. Al terminar el mes te digo si lo has conseguido.</p>
     ${S.cfgErr ? `<div class="err">${esc(S.cfgErr)}</div>` : ''}
     <button class="primary full" type="submit">${first ? 'Empezar' : 'Guardar ajustes'}</button>
   </form>`;
@@ -479,7 +575,7 @@ function render() {
   if (active) { const el = document.getElementById(active); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'select-one') { const l = el.value.length; try { el.setSelectionRange(l, l); } catch (e) {} } } }
 }
 function toDraft(c) {
-  return { payday: c.payday, saving: numStr(c.saving || 0) === '0' ? '' : numStr(c.saving), fixed: (c.fixed || []).map(f => ({ id: f.id || rid(), name: f.name, amount: numStr(f.amount), freq: f.freq })) };
+  return { payday: c.payday, saving: c.saving ? numStr(c.saving) : '', goal: c.goal ? numStr(c.goal) : '', fixed: (c.fixed || []).map(f => ({ id: f.id || rid(), name: f.name, amount: numStr(f.amount), freq: f.freq })) };
 }
 
 let toastT;
@@ -503,6 +599,8 @@ const act = {
   addFixed() { S.cfgDraft.fixed.push({ id: rid(), name: '', amount: '', freq: 'month' }); render(); },
   delFixed(b) { S.cfgDraft.fixed = S.cfgDraft.fixed.filter(f => f.id !== b.dataset.id); render(); },
   exportBk() { exportBackup(); },
+  verResumen(b) { store.save('config', Object.assign(clone(S.config), { resumenVisto: b.dataset.m })); },
+  irObjetivo() { S.view = 'ajustes'; S.cfgDraft = toDraft(S.config); render(); const g = $('#goal'); if (g) { g.scrollIntoView({ block: 'center' }); g.focus(); } },
   importBk() { const f = $('#bk-file'); if (f) f.click(); }
 };
 document.addEventListener('click', e => {
@@ -553,9 +651,14 @@ document.addEventListener('submit', e => {
     }
     const saving = S.cfgDraft.saving === '' ? 0 : parseAmt(S.cfgDraft.saving);
     if (isNaN(saving) || saving < 0) { S.cfgErr = 'Revisa la cantidad de ahorro.'; render(); return; }
+    const goal = !S.cfgDraft.goal ? 0 : parseAmt(S.cfgDraft.goal);
+    if (isNaN(goal) || goal < 0) { S.cfgErr = 'Revisa el objetivo de ahorro.'; render(); return; }
     const first = !S.config, payday = Number($('#payday').value);
+    const resumenVisto = S.config && S.config.resumenVisto;
     S.cfgErr = ''; S.cfgDraft = null; S.view = 'semana';
-    store.save('config', { payday, fixed, saving });
+    const cfg = { payday, fixed, saving, goal };
+    if (resumenVisto) cfg.resumenVisto = resumenVisto;
+    store.save('config', cfg);
     toast(first ? 'Listo. Ahora apunta lo que has cobrado.' : 'Ajustes guardados');
     window.scrollTo(0, 0);
   } else if (id === 'f-afford') {
