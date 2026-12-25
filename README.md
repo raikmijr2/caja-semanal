@@ -6,6 +6,7 @@ Web app para gestionar el dinero por semanas cuando no cobras siempre lo mismo.
 - Se restan los gastos fijos (los mensuales se reparten por semanas) y el ahorro.
 - Lo que queda se divide entre los días que faltan hasta el próximo cobro: **"Hoy puedes gastar X €"**.
 - Botón **"¿Me lo puedo permitir?"** para saber cómo te deja la semana un gasto antes de hacerlo.
+- **Metas de ahorro** (un coche, un viaje…): un porcentaje de lo que cobras va a cada meta hasta llegar al importe que pongas.
 - Historial semana a semana y gasto por categorías.
 
 ## Instalarla en el móvil

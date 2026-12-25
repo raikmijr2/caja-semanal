@@ -121,6 +121,9 @@ button.full { width: 100%; padding: 13px; }
 .skeleton { height: 140px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 input[type="file"] { display: none; }
+.amount.pct::after { content: "%"; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.gbar.done i { background: var(--ok); }
 .gbar { height: 10px; background: var(--bg); border-radius: 99px; overflow: hidden; }
 .gbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 </style>
@@ -130,6 +133,7 @@ input[type="file"] { display: none; }
 <div id="app"><div class="skeleton">Cargando tus cuentas…</div></div>
 <nav class="tabs" id="tabs" aria-label="Secciones">
   <button type="button" data-act="tab" data-v="semana" aria-current="page">Semana</button>
+  <button type="button" data-act="tab" data-v="ahorros">Ahorros</button>
   <button type="button" data-act="tab" data-v="historial">Historial</button>
   <button type="button" data-act="tab" data-v="ajustes">Ajustes</button>
 </nav>
@@ -140,7 +144,15 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const money = n => fmt.format((Math.round(n * 100) / 100) || 0);
-const parseAmt = s => { const n = parseFloat(String(s ?? '').trim().replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+const r2 = n => Math.round(n * 100) / 100;
+// Acepta 12,50 · 12.50 · 8.000 · 8.000,50 (el punto seguido de tres cifras son miles).
+const parseAmt = s => {
+  let t = String(s ?? '').replace(/[\s€%]/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  const n = parseFloat(t);
+  return isFinite(n) ? r2(n) : NaN;
+};
 const numStr = n => (typeof n === 'number' && isFinite(n)) ? String(n).replace('.', ',') : '';
 const clone = o => JSON.parse(JSON.stringify(o));
 const sum = a => a.reduce((t, e) => t + (e.amount || 0), 0);
@@ -163,7 +175,7 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 const S = {
   status: 'loading', config: null, weeks: {}, view: 'semana', note: '',
   afford: '', draft: { amount: '', cat: 'cenas', note: '' }, expErr: '', incErr: '', cfgErr: '',
-  confirmDel: null, editIncome: false, cfgDraft: null
+  confirmDel: null, editIncome: false, cfgDraft: null, potDraft: null, potErr: ''
 };
 
 /* ---------- Guardado: en el propio móvil (localStorage) ---------- */
@@ -226,6 +238,60 @@ const FREQS = [
 ];
 const freqOf = k => FREQS.find(f => f.k === k) || FREQS[1];
 const perWeek = f => f.amount * freqOf(f.freq).perYear / 52;
+/* ---------- Metas de ahorro (un coche, un viaje…) ---------- */
+// config.pots = [{ id, name, target, pct, start, seen }]
+// Cada semana guarda en w.pots cuánto fue a cada meta, así cambiar el porcentaje no toca las semanas pasadas.
+const potsOf = () => (S.config && S.config.pots) || [];
+const potWeek = w => r2(Object.values(w.pots || {}).reduce((a, n) => a + (n || 0), 0));
+function potTotal(p, exceptKey) {
+  let t = p.start || 0;
+  for (const [k, w] of Object.entries(S.weeks)) if (k !== exceptKey) t += (w.pots && w.pots[p.id]) || 0;
+  return r2(t);
+}
+const potDone = p => potTotal(p) >= p.target;
+// Reparte lo cobrado: nunca más de lo que falta para la meta ni más de lo que queda tras fijos y ahorro.
+function allocPots(w, key) {
+  const pots = potsOf(), out = {};
+  // Lo que ya se apartó para una meta conseguida y borrada se respeta.
+  for (const [id, n] of Object.entries(w.pots || {})) if (!pots.some(p => p.id === id)) out[id] = n;
+  if (typeof w.income === 'number') {
+    let room = w.income - (w.fixedW || 0) - (w.saving || 0) - potWeek({ pots: out });
+    for (const p of pots) {
+      const n = r2(Math.min(w.income * p.pct / 100, p.target - potTotal(p, key), room));
+      if (n > 0) { out[p.id] = n; room = r2(room - n); }
+    }
+  }
+  w.pots = out;
+  return w;
+}
+function refreshWeekPots() {
+  const k = calc();
+  if (k.hasIncome) S.weeks[k.key] = allocPots(weekDoc(k), k.key);
+}
+function avgIncome() {
+  const v = Object.keys(S.weeks).sort().reverse().map(k => S.weeks[k].income).filter(n => typeof n === 'number').slice(0, 4);
+  return v.length ? v.reduce((a, n) => a + n, 0) / v.length : null;
+}
+function potEta(p) {
+  const avg = avgIncome();
+  if (avg === null) return 'Apunta lo que cobras y te digo cuándo llegarías.';
+  const perW = avg * p.pct / 100;
+  if (perW <= 0) return 'Con lo que cobras ahora no se aparta nada.';
+  const n = Math.ceil((p.target - potTotal(p)) / perW);
+  if (n > 520) return 'A este ritmo tardarías más de 10 años. Prueba a subir el porcentaje.';
+  const d = addDays(weekStart(today0(), S.config.payday), 7 * n);
+  return `A este ritmo llegas hacia ${MESES_L[d.getMonth()]} de ${d.getFullYear()} (${n === 1 ? 'una semana más' : 'unas ' + n + ' semanas'}).`;
+}
+function potDoneText(p) {
+  let t = p.start || 0;
+  if (t >= p.target) return 'Meta conseguida.';
+  for (const k of Object.keys(S.weeks).sort()) {
+    t = r2(t + ((S.weeks[k].pots && S.weeks[k].pots[p.id]) || 0));
+    if (t >= p.target) { const d = fromYmd(k); return `Conseguida la semana del ${shortDate(d)} de ${d.getFullYear()}. Ya no se aparta más dinero.`; }
+  }
+  return 'Meta conseguida.';
+}
+
 /* ---------- Ahorro del mes ---------- */
 // Cada semana cuenta en el mes en que empieza.
 // Ahorrado en una semana = lo apartado + lo que sobró del dinero libre (si te pasaste, resta).
@@ -236,7 +302,7 @@ const monthName = mk => MESES_L[Number(mk.slice(5, 7)) - 1];
 function weekSaved(key, w, t) {
   if (typeof w.income !== 'number') return null;
   const ended = addDays(fromYmd(key), 6) < t;
-  const sv = w.saving || 0;
+  const sv = (w.saving || 0) + potWeek(w);
   const leftover = w.income - (w.fixedW || 0) - sv - sum(w.expenses || []);
   return ended ? sv + leftover : sv + Math.min(0, leftover);
 }
@@ -268,8 +334,9 @@ function calc() {
   const spent = sum(exps), spentToday = sum(exps.filter(e => e.date === tk)), spentBefore = spent - spentToday;
   const dayIdx = Math.round((t - start) / 864e5), daysLeft = 7 - dayIdx;
   const hasIncome = typeof w.income === 'number';
-  const free = hasIncome ? w.income - fixedW - saving : null;
-  const remaining = hasIncome ? free - spent : null;
+  const potsW = potWeek(w);
+  const free = hasIncome ? r2(w.income - fixedW - saving - potsW) : null;
+  const remaining = hasIncome ? r2(free - spent) : null;
   const dailyStart = hasIncome ? (free - spentBefore) / daysLeft : null;
   const leftToday = hasIncome ? dailyStart - spentToday : null;
   const perDayAfter = hasIncome && daysLeft > 1 ? Math.max(remaining, 0) / (daysLeft - 1) : null;
@@ -279,7 +346,7 @@ function calc() {
     else if (leftToday <= 0 || leftToday < dailyStart * 0.35) status = 'warn';
     else status = 'ok';
   }
-  return { t, tk, start, end, key, w, exps, fixedW, saving, spent, spentToday, spentBefore, dayIdx, daysLeft, hasIncome, free, remaining, dailyStart, leftToday, perDayAfter, status };
+  return { t, tk, start, end, key, w, exps, fixedW, saving, potsW, spent, spentToday, spentBefore, dayIdx, daysLeft, hasIncome, free, remaining, dailyStart, leftToday, perDayAfter, status };
 }
 function weekDoc(k) {
   const w = clone(S.weeks[k.key] || { income: null, expenses: [] });
@@ -294,6 +361,7 @@ function viewSemana() {
   const range = `Semana del ${shortDate(k.start)} al ${shortDate(k.end)}`;
   let h = `<div class="row between"><div><div class="eyebrow">${range}</div><h1>Día ${k.dayIdx + 1} de 7 · ${DIAS[k.t.getDay()]}</h1></div></div>`;
   if (S.note) h += `<div class="note">${esc(S.note)}</div>`;
+  h += potBannersHtml();
   h += monthSummaryHtml(k);
 
   if (!k.hasIncome || S.editIncome) {
@@ -317,8 +385,8 @@ function viewSemana() {
       big = money(-k.remaining);
       sub = `Lo mejor es no gastar más hasta el ${DIAS[c.payday]}. Te faltan ${k.daysLeft - 1 === 0 ? 'horas' : (k.daysLeft - 1) + (k.daysLeft - 1 === 1 ? ' día' : ' días')}.`;
     } else if (k.leftToday <= 0) {
-      label = 'Hoy te has pasado de lo del día';
-      big = money(-k.leftToday);
+      label = r2(k.leftToday) < 0 ? 'Hoy te has pasado de lo del día' : 'Hoy ya no te queda nada';
+      big = money(Math.abs(k.leftToday));
       sub = k.daysLeft > 1 ? `Para la semana aún tienes ${money(k.remaining)}: ${money(k.perDayAfter)} al día a partir de mañana.` : `Es el último día de la semana. Te quedan ${money(k.remaining)}.`;
     } else {
       label = 'Hoy puedes gastar';
@@ -360,11 +428,77 @@ function viewSemana() {
       <span>Cobrado</span><span>${money(k.w.income)}</span>
       <span>Gastos fijos (parte de esta semana)</span><span>−${money(k.fixedW)}</span>
       ${k.saving ? `<span>Ahorro</span><span>−${money(k.saving)}</span>` : ''}
+      ${k.potsW ? `<span>Metas de ahorro</span><span>−${money(k.potsW)}</span>` : ''}
       <span class="tot">Dinero libre para la semana</span><span class="tot">${money(k.free)}</span>
     </div>
     <button type="button" class="ghost" data-act="editInc" style="align-self:flex-start">Cambiar lo cobrado</button></div>`;
   }
   return h;
+}
+
+function potBannersHtml() {
+  return potsOf().filter(p => !p.seen && potDone(p)).map(p => `<section class="hero ok">
+    <div class="eyebrow">Meta conseguida</div>
+    <div class="big" style="font-size:2rem;overflow-wrap:anywhere">${esc(p.name)}</div>
+    <div class="small">Ya tienes los ${money(p.target)}. Desde ahora no se aparta más dinero para esta meta.</div>
+    <button type="button" data-act="verMeta" data-id="${esc(p.id)}" style="align-self:flex-start;margin-top:6px">Vale</button>
+  </section>`).join('');
+}
+
+function viewAhorros() {
+  const pots = potsOf(), k = calc();
+  let h = `<h1>Ahorros</h1>`;
+  if (S.note) h += `<div class="note">${esc(S.note)}</div>`;
+  if (S.potDraft && !S.potDraft.id) h += potForm();
+  else if (!pots.length) h += `<div class="card"><h2>Ahorra para algo concreto</h2>
+    <p class="muted small" style="margin:0">Un coche, un viaje, una moto… Pones cuánto cuesta y qué porcentaje de lo que cobras va para ello. Cada semana se aparta solo, y te aviso cuando llegues.</p>
+    <button type="button" class="primary full" data-act="newPot">Crear una meta</button></div>`;
+  else h += `<button type="button" data-act="newPot" style="align-self:flex-start">+ Nueva meta</button>`;
+
+  for (const p of pots) {
+    if (S.potDraft && S.potDraft.id === p.id) { h += potForm(); continue; }
+    const total = potTotal(p), done = total >= p.target, pct = Math.min(total / p.target, 1) * 100;
+    const wk = (k.w.pots && k.w.pots[p.id]) || 0, confirm = S.confirmDel === p.id;
+    h += `<div class="card">
+      <div class="row between" style="flex-wrap:nowrap"><h2 style="min-width:0;overflow-wrap:anywhere">${esc(p.name)}</h2><span class="pill ${done ? 'ok' : 'na'}" style="flex:none">${done ? 'Conseguida' : numStr(p.pct) + ' % de lo que cobras'}</span></div>
+      <div class="num"><span style="font-family:var(--f-display);font-size:1.6rem;font-weight:700">${money(total)}</span> <span class="muted">de ${money(p.target)}</span></div>
+      <div class="gbar ${done ? 'done' : ''}" role="img" aria-label="Llevas el ${Math.floor(pct)}% de la meta"><i style="width:${pct}%"></i></div>
+      <p class="muted small" style="margin:0">${done ? potDoneText(p) : `Te faltan ${money(p.target - total)}. ${wk ? `Esta semana apartas ${money(wk)}. ` : ''}${potEta(p)}`}</p>
+      <div class="row"><button type="button" class="ghost" data-act="editPot" data-id="${esc(p.id)}">Editar</button>
+      <button type="button" class="ghost danger" data-act="delPot" data-id="${esc(p.id)}">${confirm ? '¿Seguro? Borrar' : 'Borrar'}</button></div>
+    </div>`;
+  }
+  if (pots.length) h += `<p class="muted small" style="margin:0">La app lleva la cuenta, pero no mueve dinero: pasa tú lo apartado a otra cuenta o a una hucha para no gastártelo.</p>`;
+  return h;
+}
+function potForm() {
+  const d = S.potDraft;
+  return `<form class="card" id="f-pot">
+    <h2>${d.id ? 'Editar meta' : 'Nueva meta'}</h2>
+    <label>¿Para qué ahorras?
+      <input id="pot-name" autocomplete="off" maxlength="40" placeholder="Ej: Civic" value="${esc(d.name)}" data-bind="potDraft.name">
+    </label>
+    <div class="two">
+      <label>¿Cuánto necesitas?
+        <div class="amount"><input id="pot-target" inputmode="decimal" autocomplete="off" placeholder="8.000" value="${esc(d.target)}" data-bind="potDraft.target" style="font-size:1rem"></div>
+      </label>
+      <label>% de lo que cobras
+        <div class="amount pct"><input id="pot-pct" inputmode="decimal" autocomplete="off" placeholder="10" value="${esc(d.pct)}" data-bind="potDraft.pct" style="font-size:1rem"></div>
+      </label>
+    </div>
+    <label>Ya tengo ahorrado (opcional)
+      <div class="amount"><input id="pot-start" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(d.start)}" data-bind="potDraft.start" style="font-size:1rem"></div>
+    </label>
+    <div id="pot-prev" class="muted small">${potPreview()}</div>
+    ${S.potErr ? `<div class="err">${esc(S.potErr)}</div>` : ''}
+    <button class="primary full" type="submit">${d.id ? 'Guardar cambios' : 'Crear meta'}</button>
+    <button type="button" class="ghost" data-act="cancelPot" style="align-self:flex-start">Cancelar</button>
+  </form>`;
+}
+function potPreview() {
+  const pct = parseAmt(S.potDraft.pct), avg = avgIncome();
+  if (!(pct > 0) || avg === null) return 'Se aparta cada semana antes de calcular lo que puedes gastar.';
+  return `Cobrando ${money(avg)}, apartarías ${money(avg * pct / 100)} esa semana. Se resta de lo que puedes gastar.`;
 }
 
 // Resumen del mes pasado: sale cuando todas sus semanas han terminado, hasta que lo cierras.
@@ -459,7 +593,7 @@ function viewHistorial() {
   for (const key of keys) {
     const w = S.weeks[key], start = fromYmd(key), spent = sum(w.expenses || []);
     const has = typeof w.income === 'number';
-    const free = has ? w.income - (w.fixedW || 0) - (w.saving || 0) : null;
+    const free = has ? w.income - (w.fixedW || 0) - (w.saving || 0) - potWeek(w) : null;
     const res = has ? free - spent : null;
     h += `<div class="wk num"><strong>${shortDate(start)} – ${shortDate(addDays(start, 6))}</strong>
       ${has ? `<span class="pill ${res >= 0 ? 'ok' : 'bad'}">${res >= 0 ? 'Sobró ' + money(res) : 'Te pasaste ' + money(-res)}</span>` : `<span class="pill na">Sin cobro apuntado</span>`}
@@ -571,7 +705,7 @@ function render() {
   }
   $('#tabs').hidden = !S.config;
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === S.view ? 'page' : 'false'));
-  app.innerHTML = S.view === 'historial' ? viewHistorial() : S.view === 'ajustes' ? viewAjustes() : viewSemana();
+  app.innerHTML = S.view === 'historial' ? viewHistorial() : S.view === 'ajustes' ? viewAjustes() : S.view === 'ahorros' ? viewAhorros() : viewSemana();
   if (active) { const el = document.getElementById(active); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'select-one') { const l = el.value.length; try { el.setSelectionRange(l, l); } catch (e) {} } } }
 }
 function toDraft(c) {
@@ -583,7 +717,28 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 
 /* ---------- Acciones ---------- */
 const act = {
-  tab(b) { S.view = b.dataset.v; S.cfgDraft = S.view === 'ajustes' ? toDraft(S.config) : null; S.cfgErr = ''; S.confirmDel = null; render(); window.scrollTo(0, 0); },
+  tab(b) { S.view = b.dataset.v; S.cfgDraft = S.view === 'ajustes' ? toDraft(S.config) : null; S.cfgErr = ''; S.confirmDel = null; S.potDraft = null; S.potErr = ''; render(); window.scrollTo(0, 0); },
+  newPot() { S.potDraft = { id: null, name: '', target: '', pct: '', start: '' }; S.potErr = ''; render(); $('#pot-name').focus(); },
+  editPot(b) {
+    const p = potsOf().find(x => x.id === b.dataset.id); if (!p) return;
+    S.potDraft = { id: p.id, name: p.name, target: numStr(p.target), pct: numStr(p.pct), start: p.start ? numStr(p.start) : '' };
+    S.potErr = ''; render();
+  },
+  cancelPot() { S.potDraft = null; S.potErr = ''; render(); },
+  delPot(b) {
+    const id = b.dataset.id, p = potsOf().find(x => x.id === id); if (!p) return;
+    if (S.confirmDel !== id) { S.confirmDel = id; render(); return; }
+    // Si no estaba conseguida, lo apartado esta semana vuelve al dinero libre.
+    const k = calc(), done = potDone(p);
+    if (!done && k.w.pots && k.w.pots[id]) { const w = clone(k.w); delete w.pots[id]; S.weeks[k.key] = w; }
+    S.config = Object.assign(clone(S.config), { pots: potsOf().filter(x => x.id !== id) });
+    refreshWeekPots();
+    S.confirmDel = null; store.save('config', S.config); toast('Meta borrada');
+  },
+  verMeta(b) {
+    const c = clone(S.config), p = (c.pots || []).find(x => x.id === b.dataset.id);
+    if (p) { p.seen = true; store.save('config', c); }
+  },
   cat(b) { S.draft.cat = b.dataset.k; document.querySelectorAll('[data-act="cat"]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === S.draft.cat)); },
   delExp(b) {
     const id = b.dataset.id;
@@ -605,7 +760,7 @@ const act = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
-  if (S.confirmDel && b.dataset.act !== 'delExp') S.confirmDel = null;
+  if (S.confirmDel && b.dataset.act !== 'delExp' && b.dataset.act !== 'delPot') S.confirmDel = null;
   act[b.dataset.act] && act[b.dataset.act](b, e);
 });
 document.addEventListener('input', e => {
@@ -614,6 +769,7 @@ document.addEventListener('input', e => {
     const [a, b] = el.dataset.bind.split('.');
     if (b) S[a][b] = el.value; else S[a] = el.value;
     if (a === 'afford') { const o = $('#afford-out'); if (o) o.innerHTML = affordHtml(calc()); }
+    if (a === 'potDraft') { const o = $('#pot-prev'); if (o) o.textContent = potPreview(); }
   } else if (el.dataset.fixed) {
     const f = S.cfgDraft.fixed.find(x => x.id === el.dataset.fixed);
     if (f) { f[el.dataset.field] = el.value; const n = $('#fixed-note'); if (n) n.innerHTML = fixedNote(); }
@@ -631,7 +787,7 @@ document.addEventListener('submit', e => {
   if (id === 'f-income') {
     const v = parseAmt($('#inc').value);
     if (isNaN(v) || v < 0) { S.incErr = 'Escribe una cantidad, por ejemplo 230 o 230,50.'; render(); return; }
-    const k = calc(), w = weekDoc(k); w.income = v;
+    const k = calc(), w = weekDoc(k); w.income = v; allocPots(w, k.key);
     S.incErr = ''; S.editIncome = false; store.save('w-' + k.key, w); toast('Semana lista');
   } else if (id === 'f-exp') {
     const v = parseAmt(S.draft.amount);
@@ -656,11 +812,29 @@ document.addEventListener('submit', e => {
     const first = !S.config, payday = Number($('#payday').value);
     const resumenVisto = S.config && S.config.resumenVisto;
     S.cfgErr = ''; S.cfgDraft = null; S.view = 'semana';
-    const cfg = { payday, fixed, saving, goal };
+    const cfg = { payday, fixed, saving, goal, pots: potsOf() };
     if (resumenVisto) cfg.resumenVisto = resumenVisto;
+    S.config = cfg; refreshWeekPots();
     store.save('config', cfg);
     toast(first ? 'Listo. Ahora apunta lo que has cobrado.' : 'Ajustes guardados');
     window.scrollTo(0, 0);
+  } else if (id === 'f-pot') {
+    const d = S.potDraft, name = d.name.trim(), target = parseAmt(d.target), pct = parseAmt(d.pct), start = d.start === '' ? 0 : parseAmt(d.start);
+    const others = potsOf().filter(p => p.id !== d.id && !potDone(p)).reduce((a, p) => a + p.pct, 0);
+    S.potErr = !name ? 'Ponle un nombre, por ejemplo Civic.'
+      : !(target > 0) ? 'Escribe cuánto dinero necesitas, por ejemplo 8.000.'
+      : !(pct > 0 && pct <= 100) ? 'El porcentaje tiene que estar entre 1 y 100.'
+      : others + pct > 100 ? `Entre todas las metas no puedes pasar del 100 %. Te queda un ${numStr(r2(100 - others))} % libre.`
+      : isNaN(start) || start < 0 ? 'Revisa lo que ya tienes ahorrado.' : '';
+    if (S.potErr) { render(); return; }
+    const c = clone(S.config); c.pots = c.pots || [];
+    let p = c.pots.find(x => x.id === d.id);
+    if (!p) { p = { id: rid(), seen: false }; c.pots.push(p); }
+    Object.assign(p, { name, target, pct, start });
+    S.config = c; refreshWeekPots();
+    if (!potDone(p)) p.seen = false;
+    S.potDraft = null;
+    store.save('config', c); toast(d.id ? 'Meta guardada' : 'Meta creada'); window.scrollTo(0, 0);
   } else if (id === 'f-afford') {
     const i = $('#afford'); i && i.blur();
   }
